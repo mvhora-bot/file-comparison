@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Comparison Tool</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f3f4f6;
+      color: #1f2937;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    header p {
+      margin-top: 0.4rem;
+      color: #6b7280;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 0.75rem;
+      box-shadow: 0 1px 6px rgba(0,0,0,.08);
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 1.5rem;
+    }
+
+    .upload-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 600px) {
+      .upload-grid { grid-template-columns: 1fr; }
+    }
+
+    .upload-box {
+      border: 2px dashed #d1d5db;
+      border-radius: 0.5rem;
+      padding: 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+      position: relative;
+    }
+
+    .upload-box:hover,
+    .upload-box.dragover {
+      border-color: #6366f1;
+    }
+
+    .upload-box input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-box .icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .upload-box .label {
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .upload-box .hint {
+      font-size: 0.85rem;
+      color: #9ca3af;
+      margin-top: 0.25rem;
+    }
+
+    .upload-box .filename {
+      margin-top: 0.5rem;
+      font-size: 0.875rem;
+      color: #6366f1;
+      font-weight: 500;
+      word-break: break-all;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.6rem 1.4rem;
+      border: none;
+      border-radius: 0.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+
+    .btn-primary {
+      background: #6366f1;
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: #4f46e5; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: #e5e7eb;
+      color: #374151;
+    }
+
+    .btn-secondary:hover { background: #d1d5db; }
+
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .stats {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+
+    .stat-pill {
+      padding: 0.3rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .stat-add { background: #dcfce7; color: #16a34a; }
+    .stat-del { background: #fee2e2; color: #dc2626; }
+    .stat-same { background: #f3f4f6; color: #6b7280; }
+
+    .view-toggle {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .view-toggle button {
+      padding: 0.35rem 0.9rem;
+      border: 1px solid #d1d5db;
+      border-radius: 0.4rem;
+      background: #fff;
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+
+    .view-toggle button.active {
+      background: #6366f1;
+      color: #fff;
+      border-color: #6366f1;
+    }
+
+    /* Side-by-side diff */
+    .diff-side-by-side {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.5rem;
+      overflow: hidden;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+
+    .diff-side-header {
+      background: #f9fafb;
+      padding: 0.5rem 0.75rem;
+      font-weight: 600;
+      border-bottom: 1px solid #e5e7eb;
+      color: #374151;
+    }
+
+    .diff-side-header:first-child {
+      border-right: 1px solid #e5e7eb;
+    }
+
+    .diff-side-body {
+      overflow-x: auto;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+
+    .diff-side-body:first-of-type {
+      border-right: 1px solid #e5e7eb;
+    }
+
+    .diff-line {
+      display: flex;
+      white-space: pre;
+    }
+
+    .diff-line .ln {
+      min-width: 3rem;
+      padding: 0 0.5rem;
+      text-align: right;
+      user-select: none;
+      color: #9ca3af;
+      border-right: 1px solid #e5e7eb;
+      background: #f9fafb;
+    }
+
+    .diff-line .content {
+      padding: 0 0.5rem;
+      flex: 1;
+    }
+
+    .diff-line.added   { background: #dcfce7; }
+    .diff-line.removed { background: #fee2e2; }
+    .diff-line.empty   { background: #f9fafb; color: #d1d5db; }
+
+    /* Unified diff view */
+    .diff-unified {
+      border: 1px solid #e5e7eb;
+      border-radius: 0.5rem;
+      overflow: hidden;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      line-height: 1.6;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+
+    .diff-unified .diff-line.added   { background: #dcfce7; }
+    .diff-unified .diff-line.removed { background: #fee2e2; }
+    .diff-unified .diff-line .prefix {
+      min-width: 1.5rem;
+      display: inline-block;
+      padding: 0 0.25rem;
+      color: inherit;
+    }
+
+    #error-msg {
+      color: #dc2626;
+      margin-top: 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    #loading {
+      display: none;
+      color: #6366f1;
+      margin-top: 0.75rem;
+    }
+
+    #results { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📄 File Comparison Tool</h1>
+    <p>Upload two text files to see what changed between them.</p>
+  </header>
+
+  <!-- Upload card -->
+  <div class="card">
+    <form id="compareForm">
+      <div class="upload-grid">
+        <!-- File 1 -->
+        <div class="upload-box" id="box1">
+          <input type="file" id="file1" name="file1" accept="text/*,.txt,.csv,.json,.xml,.yaml,.yml,.md,.log,.js,.ts,.py,.java,.cs,.html,.css" />
+          <div class="icon">📁</div>
+          <div class="label">Original File</div>
+          <div class="hint">Click or drag &amp; drop</div>
+          <div class="filename" id="name1"></div>
+        </div>
+
+        <!-- File 2 -->
+        <div class="upload-box" id="box2">
+          <input type="file" id="file2" name="file2" accept="text/*,.txt,.csv,.json,.xml,.yaml,.yml,.md,.log,.js,.ts,.py,.java,.cs,.html,.css" />
+          <div class="icon">📁</div>
+          <div class="label">Modified File</div>
+          <div class="hint">Click or drag &amp; drop</div>
+          <div class="filename" id="name2"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" id="compareBtn" disabled>⚡ Compare Files</button>
+        <button type="button" class="btn btn-secondary" id="clearBtn">✖ Clear</button>
+      </div>
+      <div id="error-msg"></div>
+      <div id="loading">⏳ Comparing files…</div>
+    </form>
+  </div>
+
+  <!-- Results card -->
+  <div class="card" id="results">
+    <div class="stats" id="stats"></div>
+
+    <div class="view-toggle">
+      <button id="btnUnified" class="active" onclick="setView('unified')">Unified</button>
+      <button id="btnSide" onclick="setView('side')">Side-by-Side</button>
+    </div>
+
+    <div id="diffUnified"></div>
+    <div id="diffSide" style="display:none"></div>
+  </div>
+
+  <script>
+    const file1Input = document.getElementById('file1');
+    const file2Input = document.getElementById('file2');
+    const compareBtn = document.getElementById('compareBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const form = document.getElementById('compareForm');
+    const errorMsg = document.getElementById('error-msg');
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+
+    let currentView = 'unified';
+    let lastDiffLines = [];
+    let lastFile1Name = '';
+    let lastFile2Name = '';
+
+    function updateBtn() {
+      compareBtn.disabled = !(file1Input.files.length && file2Input.files.length);
+    }
+
+    file1Input.addEventListener('change', () => {
+      document.getElementById('name1').textContent = file1Input.files[0]?.name || '';
+      updateBtn();
+    });
+
+    file2Input.addEventListener('change', () => {
+      document.getElementById('name2').textContent = file2Input.files[0]?.name || '';
+      updateBtn();
+    });
+
+    // Drag-and-drop highlight
+    ['box1', 'box2'].forEach((id) => {
+      const box = document.getElementById(id);
+      box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('dragover'); });
+      box.addEventListener('dragleave', () => box.classList.remove('dragover'));
+      box.addEventListener('drop', () => box.classList.remove('dragover'));
+    });
+
+    clearBtn.addEventListener('click', () => {
+      form.reset();
+      document.getElementById('name1').textContent = '';
+      document.getElementById('name2').textContent = '';
+      compareBtn.disabled = true;
+      errorMsg.textContent = '';
+      results.style.display = 'none';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorMsg.textContent = '';
+      results.style.display = 'none';
+      loading.style.display = 'block';
+      compareBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append('file1', file1Input.files[0]);
+      formData.append('file2', file2Input.files[0]);
+
+      try {
+        const res = await fetch('/compare', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorMsg.textContent = data.error || 'Comparison failed.';
+          return;
+        }
+
+        lastDiffLines = data.diffLines;
+        lastFile1Name = data.file1Name;
+        lastFile2Name = data.file2Name;
+
+        renderStats(data);
+        renderUnified(data.diffLines);
+        renderSide(data.diffLines, data.file1Name, data.file2Name);
+        setView(currentView);
+        results.style.display = 'block';
+      } catch (err) {
+        errorMsg.textContent = 'Network error. Please try again.';
+      } finally {
+        loading.style.display = 'none';
+        compareBtn.disabled = false;
+      }
+    });
+
+    function renderStats({ additions, deletions, diffLines }) {
+      const unchanged = diffLines
+        .filter((p) => !p.added && !p.removed)
+        .reduce((s, p) => s + p.value.split('\n').filter((l) => l !== '').length, 0);
+      document.getElementById('stats').innerHTML = `
+        <span class="stat-pill stat-add">+${additions} addition${additions !== 1 ? 's' : ''}</span>
+        <span class="stat-pill stat-del">-${deletions} deletion${deletions !== 1 ? 's' : ''}</span>
+        <span class="stat-pill stat-same">${unchanged} unchanged line${unchanged !== 1 ? 's' : ''}</span>
+      `;
+    }
+
+    function renderUnified(diffLines) {
+      const container = document.getElementById('diffUnified');
+      let html = '<div class="diff-unified">';
+      diffLines.forEach((part) => {
+        const lines = part.value.split('\n');
+        // last element is empty string if value ends with \n
+        if (lines[lines.length - 1] === '') lines.pop();
+        lines.forEach((line) => {
+          const cls = part.added ? 'added' : part.removed ? 'removed' : '';
+          const prefix = part.added ? '+' : part.removed ? '-' : ' ';
+          html += `<div class="diff-line ${cls}"><span class="prefix">${esc(prefix)}</span>${esc(line)}</div>`;
+        });
+      });
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    function renderSide(diffLines, name1, name2) {
+      // Build two arrays: left (original) and right (modified)
+      const left = [];
+      const right = [];
+
+      diffLines.forEach((part) => {
+        const lines = part.value.split('\n');
+        if (lines[lines.length - 1] === '') lines.pop();
+
+        if (part.removed) {
+          lines.forEach((l) => { left.push({ text: l, cls: 'removed' }); });
+        } else if (part.added) {
+          lines.forEach((l) => { right.push({ text: l, cls: 'added' }); });
+        } else {
+          // sync both sides
+          const max = Math.max(left.length, right.length);
+          while (left.length < max) left.push({ text: '', cls: 'empty' });
+          while (right.length < max) right.push({ text: '', cls: 'empty' });
+          lines.forEach((l) => {
+            left.push({ text: l, cls: '' });
+            right.push({ text: l, cls: '' });
+          });
+        }
+      });
+
+      // pad to same length
+      const max = Math.max(left.length, right.length);
+      while (left.length < max)  left.push({ text: '', cls: 'empty' });
+      while (right.length < max) right.push({ text: '', cls: 'empty' });
+
+      const container = document.getElementById('diffSide');
+      let leftHtml = `<div class="diff-side-header">${esc(name1)}</div><div class="diff-side-body">`;
+      let rightHtml = `<div class="diff-side-header">${esc(name2)}</div><div class="diff-side-body">`;
+
+      left.forEach((l, i) => {
+        const ln = l.cls === 'empty' ? '' : i + 1;
+        leftHtml  += `<div class="diff-line ${l.cls}"><span class="ln">${ln}</span><span class="content">${esc(l.text)}</span></div>`;
+      });
+      right.forEach((r, i) => {
+        const ln = r.cls === 'empty' ? '' : i + 1;
+        rightHtml += `<div class="diff-line ${r.cls}"><span class="ln">${ln}</span><span class="content">${esc(r.text)}</span></div>`;
+      });
+
+      leftHtml  += '</div>';
+      rightHtml += '</div>';
+
+      container.innerHTML = `<div class="diff-side-by-side">${leftHtml}${rightHtml}</div>`;
+    }
+
+    function setView(view) {
+      currentView = view;
+      document.getElementById('diffUnified').style.display = view === 'unified' ? '' : 'none';
+      document.getElementById('diffSide').style.display    = view === 'side'    ? '' : 'none';
+      document.getElementById('btnUnified').classList.toggle('active', view === 'unified');
+      document.getElementById('btnSide').classList.toggle('active', view === 'side');
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/ /g, '&nbsp;');
+    }
+  </script>
+</body>
+</html>
